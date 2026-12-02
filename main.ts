@@ -55,7 +55,8 @@ function tied(row: Row): { post: Address; pool: Address } | null {
   return post && pool ? { post, pool } : null;
 }
 
-// the words as the house strips them: links, mentions, the code, make.fun, case, punctuation and emoji all go
+// the words as the house strips them: links, mentions, the code, make.fun, case, punctuation and emoji all go.
+// What is left is what X would compare, so it is also what decides whether a post is a copy of another.
 function remaining(row: Row): string[] {
   return (row.words ?? '')
     .replace(/https?:\/\/\S+/g, ' ')
@@ -68,9 +69,15 @@ function remaining(row: Row): string[] {
     .filter(Boolean);
 }
 
-function named(row: Row): string {
+// the bytes X measures against its 280
+function size(row: Row): number {
+  return Buffer.byteLength(row.words ?? '', 'utf8');
+}
+
+// make.fun, the tag or a bare link to the site, all of them in the post's own words
+function named(row: Row): boolean {
   const text = row.words ?? '';
-  return /@makefunai\b/i.test(text) || /\bmake\.fun\b/i.test(text) || /https?:\/\/(?:[\w-]+\.)*make\.fun\b/i.test(text) ? 'y' : 'n';
+  return /@makefunai\b/i.test(text) || /\bmake\.fun\b/i.test(text) || /https?:\/\/(?:[\w-]+\.)*make\.fun\b/i.test(text);
 }
 
 function code(row: Row): string | null {
@@ -91,8 +98,8 @@ function inspect(row: Row, slug: string): string[] {
   }
 
   if (slug !== 'write' && slug !== 'edit') out.push('step has to say write or edit');
-  if (Buffer.byteLength(row.words ?? '', 'utf8') > TWEET_BYTES) out.push(`${Buffer.byteLength(row.words ?? '', 'utf8')} bytes of text, X keeps ${TWEET_BYTES}`);
-  if (named(row) !== 'y') out.push('neither make.fun nor the @makefunai tag in the words, so the gate would refuse it');
+  if (size(row) > TWEET_BYTES) out.push(`${size(row)} bytes of text, X keeps ${TWEET_BYTES}`);
+  if (!named(row)) out.push('neither make.fun nor the @makefunai tag in the words, so the gate would refuse it');
   if (!code(row)) out.push('no makefun- code in the words');
 
   if (!both) out.push('nothing recorded for the make.fun post it answers');
@@ -107,13 +114,39 @@ function inspect(row: Row, slug: string): string[] {
   return out;
 }
 
+// post-id order, and X climbs with time: a row that does not climb is a row that got swapped by accident
+function order(sheet: Sheet): Problem[] {
+  const found: Problem[] = [];
+  let before = 0n;
+  sheet.posts.forEach((row, index) => {
+    const post = addressOf(row.url);
+    if (!post) return;
+    const now = BigInt(post.id);
+    if (before && now <= before) found.push({ row: index, slug: row.url ?? '?', why: `id ${post.id} does not climb past the row before it` });
+    before = now;
+  });
+  return found;
+}
+
+// an answer per row and no make.fun post answered twice: the list has one post of mine per make.fun post
+function pairings(sheet: Sheet): Problem[] {
+  const found: Problem[] = [];
+  const answered = new Map<string, number>();
+  sheet.posts.forEach((row, index) => {
+    const pool = row.answers ? addressOf(row.answers.url) : null;
+    if (!pool) return;
+    const before = answered.get(pool.id);
+    if (before !== undefined) found.push({ row: index, slug: row.url ?? '?', why: `make.fun post ${pool.id} is already answered by post ${before + 1}, one each` });
+    answered.set(pool.id, index);
+  });
+  return found;
+}
+
 // checks that look at the list as a whole rather than at one row
 function inspectList(sheet: Sheet): Problem[] {
   const found: Problem[] = [];
   const posts = new Set<string>();
-  const answered = new Map<string, number>();
   let handle = '';
-  let climbing = 0n;
 
   sheet.posts.forEach((row, index) => {
     const add = (why: string) => found.push({ row: index, slug: row.url ?? '?', why });
@@ -123,25 +156,14 @@ function inspectList(sheet: Sheet): Problem[] {
       if (posts.has(post.id)) add(`post ${post.id} appears twice, the gate reads it once and the list counts it twice`);
       posts.add(post.id);
 
-      // ids climb with time: a row that does not climb is a row swapped with another
-      const now = BigInt(post.id);
-      if (climbing && now <= climbing) add(`id ${post.id} does not climb past the row before it, the rows are out of order`);
-      climbing = now;
-
       if (!handle) handle = post.handle;
       else if (post.handle !== handle) add(`made by @${post.handle} while the list opens on @${handle}`);
       if (row.author && row.author.toLowerCase() !== post.handle) add(`the bookkeeping says @${row.author} and the address says @${post.handle}`);
     }
-
-    const pool = row.answers ? addressOf(row.answers.url) : null;
-    if (pool) {
-      const before = answered.get(pool.id);
-      if (before !== undefined) add(`make.fun post ${pool.id} is already answered by post ${before + 1}, one each`);
-      answered.set(pool.id, index);
-    }
   });
 
-  return found.concat(sheet.posts.flatMap((row, index) => inspect(row, row.step ?? '').map((why) => ({ row: index, slug: row.url ?? '?', why }))));
+  const perRow = sheet.posts.flatMap((row, index) => inspect(row, row.step ?? '').map((why) => ({ row: index, slug: row.url ?? '?', why })));
+  return found.concat(perRow, order(sheet), pairings(sheet));
 }
 
 function clashes(sheet: Sheet): Problem[] {
@@ -161,7 +183,7 @@ function clashes(sheet: Sheet): Problem[] {
 
 function render(sheet: Sheet, problems: Problem[], verdict: string): string {
   const done = sheet.posts.filter((row) => tied(row)).length;
-  const lines = [`${verdict}: ${sheet.posts.length} post(s) listed, ${done} make.fun post(s) answered, ${problems.length} problem(s)`, ''];
+  const lines = [`${verdict}: ${sheet.posts.length} post(s) listed, ${done} make.fun post(s) answered, ${problems.length} problem(s), ${sheet.posts.reduce((sum, row) => sum + size(row), 0)} bytes of text`, ''];
 
   sheet.posts.forEach((row, index) => {
     const left = remaining(row).length;
@@ -172,8 +194,16 @@ function render(sheet: Sheet, problems: Problem[], verdict: string): string {
     lines.push('');
   });
 
-  for (const problem of problems) lines.push(`  row ${problem.row + 1}: ${problem.why}`);
+  if (foundKeys(problems).length) {
+    lines.push('what to fix:');
+    for (const problem of problems) lines.push(`  post ${problem.row + 1}: ${problem.why}`);
+  }
   return `${lines.join('\n')}\n`;
+}
+
+// problems carry the row twice, by number and by address; the render wants the number
+function foundKeys(problems: Problem[]): Problem[] {
+  return problems.filter((problem) => Number.isInteger(problem.row));
 }
 
 function run(): number {
