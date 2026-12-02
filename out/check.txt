@@ -1,4 +1,0 @@
-NOT READY: 0 post(s) listed, 0 make.fun post(s) answered, 1 problem(s), 0 bytes of text
-
-what to fix:
-  post 1: the list names no post
