@@ -1,0 +1,38 @@
+{"posts": [
+  {
+    "url": "https://x.com/jepehhh/status/2127900000000000001",
+    "author": "jepehhh",
+    "kind": "reply",
+    "answers": {"url": "https://x.com/makefunai/status/2127815299768492175", "liked": false, "likes": 0},
+    "words": "Wave works because it stopped trying to be clever: recording and summarising is the whole product. On make.fun the entries that hold up are the ones that resist one more feature. Does the dev mode plan a draft library? makefun-<w1>-<w2>-<w3>",
+    "step": "write",
+    "media": false
+  },
+  {
+    "url": "https://x.com/jepehhh/status/2127900000000000002",
+    "author": "jepehhh",
+    "kind": "quote",
+    "answers": {"url": "https://x.com/makefunai/status/2127762996738888175", "liked": false, "likes": 0},
+    "words": "A Stripe account of its own inside 19 days changes what a side project can even be tested on. Felix sells skills; renting one out to another agent is the next shape. On make.fun I would rather see one agent charging another than ten chatbots. makefun-<w1>-<w2>-<w3>",
+    "step": "write",
+    "media": false
+  },
+  {
+    "url": "https://x.com/jepehhh/status/2127900000000000003",
+    "author": "jepehhh",
+    "kind": "reply",
+    "answers": {"url": "https://x.com/makefunai/status/2127677534443913409", "liked": false, "likes": 0},
+    "words": "Careful with the growth part: a frontend contest rewards whoever builds one page well, and the winners tend to forget everything behind it. On make.fun the entries people share are the ones with a real job behind the screen. makefun-<w1>-<w2>-<w3>",
+    "step": "write",
+    "media": false
+  },
+  {
+    "url": "https://x.com/jepehhh/status/2127900000000000004",
+    "author": "jepehhh",
+    "kind": "quote",
+    "answers": {"url": "https://x.com/makefunai/status/2127714998575321542", "liked": false, "likes": 0},
+    "words": "Say what you want about a cake landing on a sales desk, it survives the inbox. The bit worth stealing is the vertical: pick one trade with money and stay boring at it. Everything else on make.fun is decoration. makefun-<w1>-<w2>-<w3>",
+    "step": "edit",
+    "media": false
+  }
+]}

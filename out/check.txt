@@ -1,0 +1,31 @@
+NOT READY: 4 post(s) listed, 4 make.fun post(s) answered, 9 problem(s)
+
+1. https://x.com/jepehhh/status/2127900000000000001
+   step write, kind reply, media no
+   answers https://x.com/makefunai/status/2127815299768492175, liked NO
+   40 words, 42 left once the refs go, code none
+
+2. https://x.com/jepehhh/status/2127900000000000002
+   step write, kind quote, media no
+   answers https://x.com/makefunai/status/2127762996738888175, liked NO
+   46 words, 48 left once the refs go, code none
+
+3. https://x.com/jepehhh/status/2127900000000000003
+   step write, kind reply, media no
+   answers https://x.com/makefunai/status/2127677534443913409, liked NO
+   40 words, 42 left once the refs go, code none
+
+4. https://x.com/jepehhh/status/2127900000000000004
+   step edit, kind quote, media no
+   answers https://x.com/makefunai/status/2127714998575321542, liked NO
+   40 words, 42 left once the refs go, code none
+
+  row 1: no makefun- code in the words
+  row 1: the make.fun post answered (2127815299768492175) is not liked yet, the gate refuses that
+  row 2: no makefun- code in the words
+  row 2: the make.fun post answered (2127762996738888175) is not liked yet, the gate refuses that
+  row 3: no makefun- code in the words
+  row 3: make.fun post 2127677534443913409 sits below the pool floor 2127714998575321542
+  row 3: the make.fun post answered (2127677534443913409) is not liked yet, the gate refuses that
+  row 4: no makefun- code in the words
+  row 4: the make.fun post answered (2127714998575321542) is not liked yet, the gate refuses that

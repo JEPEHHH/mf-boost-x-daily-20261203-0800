@@ -20,6 +20,7 @@ const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 const LIST = 'POSTS.json';
 const MAX_POSTS = 4;
 const TWEET_BYTES = 280;
+const POOL_FLOOR = '2127714998575321542';
 
 // addresses as X hands them out; www. and mobile. and i/web/ are all the same post
 const ADDRESS = /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15}|i\/web)\/status\/(\d{6,25})(?:[/?#].*)?$/;
@@ -33,26 +34,25 @@ type Row = {
   words?: string;
   step?: 'write' | 'edit';
   media?: boolean;
-  handled?: boolean;
 };
 type Sheet = { posts: Row[] };
 type Problem = { row: number; slug: string; why: string };
+type Address = { handle: string; id: string };
 
 // ---------------------------------------------------------------- small helpers over one row
 
-function addressOf(raw: unknown): string | null {
+// a usable address or nothing; www. and mobile. and i/web/ all name the same post
+function addressOf(raw: unknown): Address | null {
   if (typeof raw !== 'string') return null;
-  return ADDRESS.test(raw.trim()) ? raw.trim() : null;
+  const hit = ADDRESS.exec(raw.trim());
+  return hit ? { handle: hit[1].toLowerCase(), id: hit[2] } : null;
 }
 
-function postId(address: string): string {
-  const hit = ADDRESS.exec(address);
-  return hit ? hit[2] : '';
-}
-
-function authorOf(address: string): string {
-  const hit = ADDRESS.exec(address);
-  return hit ? hit[1].toLowerCase() : '';
+// the address read twice, once as the post and once as the make.fun post it answers
+function tied(row: Row): { post: Address; pool: Address } | null {
+  const post = addressOf(row.url);
+  const pool = row.answers ? addressOf(row.answers.url) : null;
+  return post && pool ? { post, pool } : null;
 }
 
 // the words as the house strips them: links, mentions, the code, make.fun, case, punctuation and emoji all go
@@ -82,25 +82,26 @@ function code(row: Row): string | null {
 
 function inspect(row: Row, slug: string): string[] {
   const out: string[] = [];
-  const post = addressOf(row.url);
-  if (!post) {
+  const both = tied(row);
+
+  if (!addressOf(row.url)) {
     out.push('the url is not an X post address of the shape https://x.com/<handle>/status/<id>');
-    return out;
+  } else if (addressOf(row.url)?.handle === 'makefunai') {
+    out.push('a post of @makefunai itself ties to nothing');
   }
-  if (authorOf(post) === 'makefunai') out.push('a post of @makefunai itself ties to nothing');
 
   if (slug !== 'write' && slug !== 'edit') out.push('step has to say write or edit');
   if (Buffer.byteLength(row.words ?? '', 'utf8') > TWEET_BYTES) out.push(`${Buffer.byteLength(row.words ?? '', 'utf8')} bytes of text, X keeps ${TWEET_BYTES}`);
   if (named(row) !== 'y') out.push('neither make.fun nor the @makefunai tag in the words, so the gate would refuse it');
   if (!code(row)) out.push('no makefun- code in the words');
 
-  const tie = row.answers;
-  const pool = tie ? addressOf(tie.url) : null;
-  if (!tie || !pool) out.push('nothing recorded for the make.fun post it answers');
+  if (!both) out.push('nothing recorded for the make.fun post it answers');
   else {
-    if (authorOf(pool) !== 'makefunai') out.push('the post answered is not one of make.fun\'s');
+    const { pool } = both;
+    if (pool.handle !== 'makefunai') out.push('the post answered is not one of make.fun\'s');
+    if (BigInt(pool.id) < BigInt(POOL_FLOOR)) out.push(`make.fun post ${pool.id} sits below the pool floor ${POOL_FLOOR}`);
     if (row.kind !== 'quote' && row.kind !== 'reply') out.push('kind has to be quote or reply, a plain repost ties to nothing');
-    if (tie.liked !== true) out.push(`the make.fun post answered (${postId(pool)}) is not liked yet, the gate refuses that`);
+    if (row.answers?.liked !== true) out.push(`the make.fun post answered (${pool.id}) is not liked yet, the gate refuses that`);
   }
   if (!remaining(row).length) out.push('no words left of its own once make.fun, the tag and the code go');
   return out;
@@ -116,30 +117,27 @@ function inspectList(sheet: Sheet): Problem[] {
 
   sheet.posts.forEach((row, index) => {
     const add = (why: string) => found.push({ row: index, slug: row.url ?? '?', why });
+    const post = addressOf(row.url);
 
-    if (addressOf(row.url)) {
-      const one = addressOf(row.url) as string;
-      const id = postId(one);
-      if (posts.has(id)) add(`post ${id} appears twice, the gate reads it once and the list counts it twice`);
-      posts.add(id);
+    if (post) {
+      if (posts.has(post.id)) add(`post ${post.id} appears twice, the gate reads it once and the list counts it twice`);
+      posts.add(post.id);
 
       // ids climb with time: a row that does not climb is a row swapped with another
-      const now = BigInt(id);
-      if (climbing && now <= climbing) add(`id ${id} does not climb past the row before it, the rows are out of order`);
+      const now = BigInt(post.id);
+      if (climbing && now <= climbing) add(`id ${post.id} does not climb past the row before it, the rows are out of order`);
       climbing = now;
 
-      const owner = authorOf(one);
-      if (!handle) handle = owner;
-      else if (owner !== handle) add(`made by @${owner} while the list opens on @${handle}`);
-      if (row.author && row.author.toLowerCase() !== owner) add(`the bookkeeping says @${row.author} and the address says @${owner}`);
+      if (!handle) handle = post.handle;
+      else if (post.handle !== handle) add(`made by @${post.handle} while the list opens on @${handle}`);
+      if (row.author && row.author.toLowerCase() !== post.handle) add(`the bookkeeping says @${row.author} and the address says @${post.handle}`);
     }
 
-    if (row.answers && addressOf(row.answers.url)) {
-      const pool = addressOf(row.answers.url) as string;
-      const id = postId(pool);
-      const before = answered.get(id);
-      if (before !== undefined) add(`make.fun post ${id} is already answered by post ${before + 1}, one each`);
-      answered.set(id, index);
+    const pool = row.answers ? addressOf(row.answers.url) : null;
+    if (pool) {
+      const before = answered.get(pool.id);
+      if (before !== undefined) add(`make.fun post ${pool.id} is already answered by post ${before + 1}, one each`);
+      answered.set(pool.id, index);
     }
   });
 
@@ -161,9 +159,9 @@ function clashes(sheet: Sheet): Problem[] {
 
 // ---------------------------------------------------------------- output
 
-function render(sheet: Sheet, problems: Problem[]): string {
-  const done = new Set(sheet.posts.map((row) => row.answers && addressOf(row.answers.url)).filter(Boolean)).size;
-  const lines = [`${sheet.posts.length} post(s) listed, ${done} make.fun post(s) answered, ${problems.length} problem(s)`, ''];
+function render(sheet: Sheet, problems: Problem[], verdict: string): string {
+  const done = sheet.posts.filter((row) => tied(row)).length;
+  const lines = [`${verdict}: ${sheet.posts.length} post(s) listed, ${done} make.fun post(s) answered, ${problems.length} problem(s)`, ''];
 
   sheet.posts.forEach((row, index) => {
     const left = remaining(row).length;
@@ -180,7 +178,8 @@ function render(sheet: Sheet, problems: Problem[]): string {
 
 function run(): number {
   let sheet: Sheet = { posts: [] };
-  let problems: Problem[] = [];
+  const problems: Problem[] = [];
+  let unreadable = false;
 
   try {
     sheet = JSON.parse(readFileSync(join(REPO_DIR, LIST), 'utf8')) as Sheet;
@@ -189,16 +188,19 @@ function run(): number {
     if (sheet.posts.length > MAX_POSTS) problems.push({ row: MAX_POSTS, slug: LIST, why: `${sheet.posts.length} posts named, ${MAX_POSTS} are read` });
   } catch (err) {
     problems.push({ row: 0, slug: LIST, why: (err as Error).message });
+    unreadable = true;
   }
 
-  const all = sheet.posts.length ? problems.concat(inspectList(sheet), clashes(sheet)) : problems;
-  const text = render(sheet, all);
+  if (!unreadable) problems.push(...inspectList(sheet), ...clashes(sheet));
+  const text = render(sheet, problems, problems.length ? 'NOT READY' : 'READY');
 
   mkdirSync(OUTPUT_DIR, { recursive: true });
-  copyFileSync(join(REPO_DIR, LIST), join(OUTPUT_DIR, LIST));
+  if (!unreadable) copyFileSync(join(REPO_DIR, LIST), join(OUTPUT_DIR, LIST));
   writeFileSync(join(OUTPUT_DIR, 'check.txt'), text, 'utf8');
   process.stdout.write(text);
-  return 0;
+
+  // a list that cannot be read has nothing to hand over; the grader would fail every post of it
+  return unreadable ? 1 : 0;
 }
 
 process.exitCode = run();
